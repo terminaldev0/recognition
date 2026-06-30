@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FaceID (Static Version)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <style>
+        #video-container { position: relative; display: inline-block; width: 100%; border-radius: 0.5rem; overflow: hidden; background: #111; min-height: 300px; }
+        #live-video { width: 100%; height: auto; display: block; object-fit: cover; }
+        #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen text-gray-800 font-sans">
+    
+    <!-- Navigation -->
+    <nav class="bg-white shadow border-b border-blue-500">
+        <div class="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-xl font-bold">FaceID <span class="text-blue-600">Static</span></h1>
+            <div class="space-x-4">
+                <button onclick="switchView('scanner')" class="text-sm font-medium text-gray-600 hover:text-blue-600 transition">Scanner</button>
+                <button onclick="switchView('admin')" class="text-sm font-medium text-gray-600 hover:text-blue-600 transition">Admin Portal</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- SCANNER VIEW -->
+    <main id="view-scanner" class="max-w-3xl mx-auto mt-8 px-4">
+        <div class="bg-blue-50 border-l-4 border-blue-400 p-4 mb-6 text-sm text-blue-700">
+            <strong>Note:</strong> This version stores data locally in your browser. Data will not sync across different devices or browsers.
+        </div>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 text-center">
+            <div id="video-container" class="shadow-inner mb-6 relative">
+                <video id="live-video" autoplay muted playsinline></video>
+                <canvas id="overlay"></canvas>
+                
+                <div id="loading-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-70 text-white z-10">
+                    <svg class="animate-spin h-8 w-8 text-blue-500 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    <span id="loading-text">Loading AI Models...</span>
+                </div>
+            </div>
+
+            <div class="flex justify-center space-x-4 mb-4">
+                <button id="btn-start" class="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-6 rounded-lg transition" disabled>Enable Camera</button>
+                <button id="btn-scan" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-6 rounded-lg transition disabled:opacity-50" disabled>Scan Face</button>
+            </div>
+            
+            <p id="status-msg" class="text-sm text-gray-500 min-h-[20px]"></p>
+        </div>
+
+        <!-- Result Card -->
+        <div id="result-card" class="mt-6 bg-white rounded-xl shadow-lg p-6 hidden transform transition-all duration-300">
+            <div class="flex items-center space-x-4">
+                <div id="result-icon" class="flex-shrink-0 h-14 w-14 rounded-full flex items-center justify-center text-white text-2xl"></div>
+                <div>
+                    <h3 id="res-title" class="text-xl font-bold text-gray-900"></h3>
+                    <p id="res-subtitle" class="text-sm font-medium text-gray-500"></p>
+                </div>
+            </div>
+            <div id="res-details" class="mt-4 pt-4 border-t border-gray-100 grid grid-cols-2 gap-4 hidden">
+                <div><p class="text-xs text-gray-400 uppercase tracking-wider">User ID</p><p id="det-uid" class="font-semibold text-gray-800"></p></div>
+                <div><p class="text-xs text-gray-400 uppercase tracking-wider">Birthdate</p><p id="det-dob" class="font-semibold text-gray-800"></p></div>
+                <div class="col-span-2"><p class="text-xs text-gray-400 uppercase tracking-wider">Notes</p><p id="det-notes" class="font-semibold text-gray-800"></p></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ADMIN VIEW -->
+    <main id="view-admin" class="max-w-5xl mx-auto mt-8 px-4 grid grid-cols-1 md:grid-cols-3 gap-6 hidden">
+        
+        <!-- Upload Form -->
+        <div class="bg-white rounded-lg shadow p-5 space-y-6">
+            <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider">Register New Person</h2>
+            <form id="upload-form" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-medium text-gray-700">Clear Face Image</label>
+                    <input type="file" id="f-image" accept="image/*" required class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border p-1 rounded">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700">Full Name</label>
+                    <input type="text" id="f-name" required class="mt-1 block w-full border border-gray-300 rounded p-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700">User ID (Unique)</label>
+                    <input type="text" id="f-uid" required class="mt-1 block w-full border border-gray-300 rounded p-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700">Birthdate</label>
+                    <input type="date" id="f-dob" class="mt-1 block w-full border border-gray-300 rounded p-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-700">Notes</label>
+                    <textarea id="f-notes" rows="2" class="mt-1 block w-full border border-gray-300 rounded p-2 text-sm"></textarea>
+                </div>
+                <button type="submit" id="btn-submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded transition" disabled>Processing Models...</button>
+                <p id="upload-status" class="text-xs text-center mt-2"></p>
+            </form>
+            
+            <!-- Hidden image element used for face extraction -->
+            <img id="hidden-img-processing" class="hidden" alt="Processing buffer">
+        </div>
+
+        <!-- Database List -->
+        <div class="md:col-span-2">
+            <div class="bg-white rounded-lg shadow overflow-hidden h-full flex flex-col">
+                <div class="p-5 border-b bg-gray-50 flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider">Browser Storage Records</h2>
+                    <button onclick="refreshUserTable()" class="text-xs font-medium text-blue-600 hover:underline">Refresh List</button>
+                </div>
+                <div class="p-0 overflow-y-auto flex-1">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">User ID</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+                                <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="user-table-body" class="bg-white divide-y divide-gray-200 text-sm">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // CONFIGURATION
+        const MATCH_THRESHOLD = 0.6; 
+        const MODELS_URL = './models'; // GitHub Pages will serve these directly
+
+        // DOM Elements
+        const viewScanner = document.getElementById('view-scanner');
+        const viewAdmin = document.getElementById('view-admin');
+        const video = document.getElementById('live-video');
+        const canvas = document.getElementById('overlay');
+        const btnStart = document.getElementById('btn-start');
+        const btnScan = document.getElementById('btn-scan');
+        const statusMsg = document.getElementById('status-msg');
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const btnSubmit = document.getElementById('btn-submit');
+        const uploadForm = document.getElementById('upload-form');
+        const hiddenImg = document.getElementById('hidden-img-processing');
+
+        let stream = null;
+        let faceMatcher = null;
+        let modelsLoaded = false;
+
+        // --- LOCAL STORAGE DATABASE MANAGER ---
+        const DB = {
+            getUsers: () => JSON.parse(localStorage.getItem('faceid_users')) || {},
+            getDescriptors: () => JSON.parse(localStorage.getItem('faceid_descriptors')) || {},
+            
+            saveUser: (user_id, name, birthdate, notes, descriptorArray) => {
+                const users = DB.getUsers();
+                const descriptors = DB.getDescriptors();
+                
+                users[user_id] = { name, birthdate, notes };
+                
+                if (!descriptors[user_id]) descriptors[user_id] = [];
+                descriptors[user_id].push(descriptorArray);
+                
+                localStorage.setItem('faceid_users', JSON.stringify(users));
+                localStorage.setItem('faceid_descriptors', JSON.stringify(descriptors));
+            },
+            
+            deleteUser: (user_id) => {
+                const users = DB.getUsers();
+                const descriptors = DB.getDescriptors();
+                delete users[user_id];
+                delete descriptors[user_id];
+                localStorage.setItem('faceid_users', JSON.stringify(users));
+                localStorage.setItem('faceid_descriptors', JSON.stringify(descriptors));
+            }
+        };
+
+        // --- APP INITIALIZATION ---
+        async function init() {
+            try {
+                // Load optimized models from the local github repository
+                await faceapi.nets.tinyFaceDetector.loadFromUri(MODELS_URL);
+                await faceapi.nets.faceLandmark68Net.loadFromUri(MODELS_URL);
+                await faceapi.nets.faceRecognitionNet.loadFromUri(MODELS_URL);
+                // Also load SSD Mobilenet for high-quality admin uploads
+                await faceapi.nets.ssdMobilenetv1.loadFromUri(MODELS_URL);
+                
+                modelsLoaded = true;
+                btnSubmit.disabled = false;
+                btnSubmit.innerText = "Extract & Save to Local Storage";
+                
+                rebuildFaceMatcher();
+
+                loadingOverlay.classList.add('hidden');
+                btnStart.disabled = false;
+            } catch (e) {
+                console.error(e);
+                document.getElementById('loading-text').innerText = "Error loading models. Did you upload the /models folder?";
+                loadingOverlay.querySelector('svg').classList.remove('animate-spin');
+            }
+        }
+
+        function rebuildFaceMatcher() {
+            const descriptors = DB.getDescriptors();
+            const users = DB.getUsers();
+            
+            const labeled = Object.keys(descriptors).map(id => {
+                // Convert stored normal arrays back into Float32Arrays
+                const float32Arrays = descriptors[id].map(arr => new Float32Array(arr));
+                return new faceapi.LabeledFaceDescriptors(id, float32Arrays);
+            });
+            
+            if (labeled.length > 0) {
+                faceMatcher = new faceapi.FaceMatcher(labeled, MATCH_THRESHOLD);
+                statusMsg.innerText = 'System Ready. Please start the camera.';
+            } else {
+                faceMatcher = null;
+                statusMsg.innerText = 'Database is empty. Add users in the Admin portal.';
+            }
+            refreshUserTable();
+        }
+
+        // --- UI NAVIGATION ---
+        function switchView(view) {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+                btnScan.disabled = true;
+                statusMsg.innerText = '';
+            }
+            
+            if (view === 'scanner') {
+                viewScanner.classList.remove('hidden');
+                viewAdmin.classList.add('hidden');
+                rebuildFaceMatcher(); // Refresh memory in case admin added users
+            } else {
+                viewScanner.classList.add('hidden');
+                viewAdmin.classList.remove('hidden');
+                refreshUserTable();
+            }
+        }
+
+        // --- SCANNER LOGIC ---
+        btnStart.addEventListener('click', async () => {
+            if (stream) return;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+                video.srcObject = stream;
+                btnScan.disabled = false;
+                statusMsg.innerText = 'Camera active. Position face and scan.';
+                
+                video.addEventListener('loadedmetadata', () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                });
+            } catch (err) {
+                statusMsg.innerText = 'Camera permission denied.';
+            }
+        });
+
+        btnScan.addEventListener('click', async () => {
+            if (!stream) return;
+            statusMsg.innerText = 'Analyzing frame...';
+            btnScan.disabled = true;
+            document.getElementById('result-card').classList.add('hidden');
+
+            const displaySize = { width: video.videoWidth, height: video.videoHeight };
+            faceapi.matchDimensions(canvas, displaySize);
+            
+            // Client side quick detection
+            const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+                .withFaceLandmarks()
+                .withFaceDescriptor();
+                
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (!detection) {
+                statusMsg.innerText = 'No face detected in frame. Please try again.';
+                btnScan.disabled = false; return;
+            }
+
+            const resized = faceapi.resizeResults(detection, displaySize);
+            faceapi.draw.drawDetections(canvas, resized);
+
+            if (!faceMatcher) {
+                statusMsg.innerText = 'Cannot match. Local storage is empty.';
+                btnScan.disabled = false; return;
+            }
+
+            const match = faceMatcher.findBestMatch(detection.descriptor);
+            
+            if (match.label === 'unknown') {
+                statusMsg.innerText = `Scan complete.`;
+                showResult(false);
+            } else {
+                statusMsg.innerText = `Scan complete. (Distance: ${match.distance.toFixed(2)})`;
+                showResult(true, match.label);
+            }
+            btnScan.disabled = false;
+        });
+
+        function showResult(isMatch, userId = null) {
+            const card = document.getElementById('result-card');
+            const icon = document.getElementById('result-icon');
+            const details = document.getElementById('res-details');
+            const users = DB.getUsers();
+
+            card.classList.remove('hidden');
+
+            if (isMatch && userId && users[userId]) {
+                const user = users[userId];
+                icon.className = "flex-shrink-0 h-14 w-14 rounded-full flex items-center justify-center bg-green-500 text-white text-2xl";
+                icon.innerHTML = "✓";
+                document.getElementById('res-title').innerText = "Match Found: " + user.name;
+                document.getElementById('res-subtitle').innerText = "Access Granted";
+                document.getElementById('res-subtitle').className = "text-sm font-medium text-green-600";
+                
+                details.classList.remove('hidden');
+                document.getElementById('det-uid').innerText = userId;
+                document.getElementById('det-dob').innerText = user.birthdate || 'N/A';
+                document.getElementById('det-notes').innerText = user.notes || 'N/A';
+            } else {
+                icon.className = "flex-shrink-0 h-14 w-14 rounded-full flex items-center justify-center bg-red-500 text-white text-2xl";
+                icon.innerHTML = "✗";
+                document.getElementById('res-title').innerText = "Person Not Recognized";
+                document.getElementById('res-subtitle').innerText = "Access Denied";
+                document.getElementById('res-subtitle').className = "text-sm font-medium text-red-600";
+                details.classList.add('hidden');
+            }
+        }
+
+        // --- ADMIN LOGIC ---
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const status = document.getElementById('upload-status');
+            const file = document.getElementById('f-image').files[0];
+            
+            btnSubmit.disabled = true;
+            btnSubmit.innerText = 'Extracting Face...';
+            status.innerText = '';
+
+            try {
+                // Convert uploaded file to Data URL
+                const dataUrl = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.readAsDataURL(file);
+                });
+
+                // Load into hidden image element
+                hiddenImg.src = dataUrl;
+                await new Promise(resolve => hiddenImg.onload = resolve);
+
+                // Run high-accuracy detection
+                const detection = await faceapi.detectSingleFace(hiddenImg).withFaceLandmarks().withFaceDescriptor();
+
+                if (!detection) {
+                    throw new Error("No face detected in the image. Please use a clearer photo.");
+                }
+
+                // Save to localStorage
+                const descriptorArray = Array.from(detection.descriptor);
+                DB.saveUser(
+                    document.getElementById('f-uid').value,
+                    document.getElementById('f-name').value,
+                    document.getElementById('f-dob').value,
+                    document.getElementById('f-notes').value,
+                    descriptorArray
+                );
+
+                status.className = 'text-xs text-center mt-2 text-green-600 font-bold';
+                status.innerText = 'Success! Face stored locally.';
+                uploadForm.reset();
+                refreshUserTable();
+
+            } catch (err) {
+                status.className = 'text-xs text-center mt-2 text-red-600 font-bold';
+                status.innerText = err.message;
+            } finally {
+                btnSubmit.disabled = false;
+                btnSubmit.innerText = 'Extract & Save to Local Storage';
+                hiddenImg.src = '';
+            }
+        });
+
+        function refreshUserTable() {
+            const tbody = document.getElementById('user-table-body');
+            const users = DB.getUsers();
+            const descriptors = DB.getDescriptors();
+            const userIds = Object.keys(users);
+            
+            tbody.innerHTML = '';
+            
+            if (userIds.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="px-6 py-4 text-center text-gray-500">No users found.</td></tr>';
+                return;
+            }
+
+            userIds.forEach(id => {
+                const user = users[id];
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap font-medium text-gray-900">${id}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${user.name}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        <button onclick="handleDelete('${id}')" class="text-red-600 hover:text-red-900">Delete</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function handleDelete(userId) {
+            if (confirm(`Delete ${userId}?`)) {
+                DB.deleteUser(userId);
+                refreshUserTable();
+            }
+        }
+
+        // Start
+        window.onload = init;
+    </script>
+</body>
+</html>
